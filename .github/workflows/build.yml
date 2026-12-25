@@ -28,11 +28,24 @@ jobs:
           echo "PROJECT=$(dirname "$found")" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
-      - uses: android-actions/setup-android@v3
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
       - name: Build APK
-        run: gradle -p "$PROJECT" assembleDebug --stacktrace
+        shell: bash
+        run: gradle -p "$PROJECT" assembleDebug --stacktrace 2>&1 | tee build.log
+      - name: Show error
+        if: failure()
+        shell: bash
+        run: |
+          if [ -f build.log ]; then
+            msg=$( { grep -E '^e:|error:|ERROR' build.log; grep -A12 'What went wrong' build.log; } | head -n 30 )
+            [ -n "$msg" ] || msg=$(tail -n 30 build.log)
+          else
+            msg="Ошибка до начала сборки: откройте шаг с красным крестиком"
+          fi
+          msg=${msg//'%'/'%25'}
+          msg=${msg//$'\n'/'%0A'}
+          echo "::error title=Ошибка сборки::$msg"
       - name: Check APK
         run: test -s "$PROJECT/app/build/outputs/apk/debug/app-debug.apk"
       - uses: actions/upload-artifact@v4
